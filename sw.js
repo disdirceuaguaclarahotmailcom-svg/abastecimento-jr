@@ -1,16 +1,29 @@
-const C = 'bovinos-jr-v2';
-const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  FB + 'firebase-app-compat.js', FB + 'firebase-auth-compat.js', FB + 'firebase-firestore-compat.js'];
-const HOSTS = [self.location.host, 'cdnjs.cloudflare.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => c.add(new Request(u, { mode: 'no-cors' })).catch(() => {}))))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || HOSTS.indexOf(u.host) < 0 || (u.host === 'www.gstatic.com' && u.pathname.indexOf('/firebasejs/') !== 0)) return;
-  e.respondWith(caches.open(C).then(c => c.match(e.request, { ignoreSearch: true }).then(hit => {
-    const net = fetch(e.request).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(e.request, r.clone()); return r; }).catch(() => hit || (e.request.mode === 'navigate' ? c.match('index.html') : Response.error()));
-    return hit || net;
-  })));
-});
+// Guarda o app e as bibliotecas no aparelho para abrir sem internet.
+var CACHE='abast-jr-v2';
+var LOCAIS=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+var EXTERNOS=[
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+];
+self.addEventListener('install',function(e){
+  e.waitUntil(caches.open(CACHE).then(function(c){
+    return c.addAll(LOCAIS).then(function(){
+      return Promise.all(EXTERNOS.map(function(u){return fetch(u,{mode:'cors'}).then(function(r){if(r.ok)return c.put(u,r)}).catch(function(){})}))})}));
+  self.skipWaiting()});
+self.addEventListener('activate',function(e){
+  e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
+self.addEventListener('fetch',function(e){
+  var req=e.request;if(req.method!=='GET')return;
+  var u=new URL(req.url);
+  // Banco de dados e login: o próprio Firebase cuida do modo sem internet
+  if(u.hostname.indexOf('googleapis.com')>=0&&u.hostname!=='fonts.googleapis.com')return;
+  if(u.hostname.indexOf('firebaseapp.com')>=0||u.hostname.indexOf('firebaseio.com')>=0)return;
+  // Bibliotecas e fontes: usa a cópia guardada primeiro
+  if(u.origin!==self.location.origin){
+    e.respondWith(caches.match(req).then(function(r){return r||fetch(req).then(function(n){var c=n.clone();caches.open(CACHE).then(function(ca){ca.put(req,c)});return n})}));
+    return}
+  // Arquivos do app: tenta a internet, se não tiver usa a cópia guardada
+  e.respondWith(fetch(req).then(function(n){var c=n.clone();caches.open(CACHE).then(function(ca){ca.put(req,c)});return n})
+    .catch(function(){return caches.match(req,{ignoreSearch:true}).then(function(r){return r||(req.mode==='navigate'?caches.match('index.html'):undefined)})}))});
