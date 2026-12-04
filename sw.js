@@ -1,5 +1,5 @@
 // Guarda o app e as bibliotecas no aparelho para abrir sem internet.
-var CACHE='abast-jr-v2';
+var CACHE='abast-jr-v3';
 var LOCAIS=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 var EXTERNOS=[
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
