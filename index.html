@@ -587,7 +587,7 @@ $('impFile').onchange=async function(){
     m.textContent=n+' registros importados ✓'}catch(e){m.className='msg er';m.textContent='Arquivo inválido ou sem internet.'}
   this.value=''};
 var ADMIN='dirceu@agrodoce.com.br',FAZS={papaiz:{nome:'Fazenda SJ da Papaiz',p:''},progresso:{nome:'Fazenda Progresso',p:'prog_'}};
-var FAZ=null,MINHAS=[],UNSUB_DADOS=[],ACESSOS={},USUARIOS={},EU=null,ADM=false;
+var COPIA_EM=null,FAZ=null,MINHAS=[],UNSUB_DADOS=[],ACESSOS={},USUARIOS={},EU=null,ADM=false;
 function dbFaz(p){return {collection:function(c){return FS.collection(p+c)},doc:function(x){return FS.doc(p+x)}}}
 function pararDados(){UNSUB_DADOS.forEach(function(f){try{f()}catch(e){}});UNSUB_DADOS=[]}
 function abrirFazenda(f){
@@ -602,14 +602,17 @@ function abrirFazenda(f){
   try{var fl=JSON.parse(localStorage.getItem(FKEY)||'null');if(Array.isArray(fl))FROTAS=fl}catch(e){}
   CFG={alertaDiesel:500,alertaGasolina:100};
   mostra('inicio');tela();aviso('Carregando lançamentos…');
-  var prontos={},timer=setTimeout(function(){aviso('Sem internet: mostrando os dados salvos no aparelho. Os lançamentos sobem quando o sinal voltar.')},10000);
+  COPIA_EM=null;var prontos={},timer=setTimeout(function(){aviso('Sem internet: mostrando os dados salvos no aparelho. Os lançamentos sobem quando o sinal voltar.')},10000);
   UNSUB_DADOS.push(DB.doc('config/frotas').onSnapshot(function(d){var o=d.exists&&d.data();if(o&&Array.isArray(o.lista)){FROTAS=ordFrotas(o.lista.map(String));try{localStorage.setItem(FKEY,JSON.stringify(FROTAS))}catch(e){};form();ajustes()}},function(){}));
   UNSUB_DADOS.push(DB.doc('config/geral').onSnapshot(function(d){var o=d.exists&&d.data();if(o){CFG={alertaDiesel:+o.alertaDiesel||0,alertaGasolina:+o.alertaGasolina||0};painel();ajustes()}},function(){}));
   COLS.forEach(function(t){
-    UNSUB_DADOS.push(DB.collection(t).onSnapshot(function(snap){
-      db[t]=ordena(snap.docs.map(function(d){return d.data()}).filter(Boolean).map(function(o){return Object.assign({},o)}));
+    UNSUB_DADOS.push(DB.collection(t).onSnapshot({includeMetadataChanges:true},function(snap){
+      var lista=snap.docs.map(function(d){return d.data()}).filter(Boolean).map(function(o){return Object.assign({},o)}),ck='abast_copia_'+f+'_'+t;
+      if(!snap.metadata.fromCache){try{localStorage.setItem(ck,JSON.stringify(lista));localStorage.setItem('abast_copia_em_'+f,new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}catch(e){}}
+      else if(!lista.length){try{var cp=JSON.parse(localStorage.getItem(ck)||'null');if(Array.isArray(cp)&&cp.length){lista=cp;COPIA_EM=localStorage.getItem('abast_copia_em_'+f)}}catch(e){}}
+      db[t]=ordena(lista);
       prontos[t]=1;
-      if(Object.keys(prontos).length===COLS.length){clearTimeout(timer);aviso('')}
+      if(Object.keys(prontos).length===COLS.length){clearTimeout(timer);aviso(COPIA_EM?'Sem internet: mostrando os dados guardados em '+COPIA_EM+'. Os lançamentos sobem quando o sinal voltar.':'')}
       atualiza()
     },function(e){clearTimeout(timer);aviso('Sem permissão para ver os dados desta fazenda.',true)}))})}
 Array.prototype.forEach.call($('fazSel').querySelectorAll('button'),function(b){b.onclick=function(){if(b.dataset.f!==FAZ)abrirFazenda(b.dataset.f)}});
@@ -646,7 +649,8 @@ firebase.auth().onAuthStateChanged(function(u){
     aplicarAcesso();
     UNSUB.push(FS.collection('acessos').onSnapshot(function(sn){ACESSOS={};sn.docs.forEach(function(d){ACESSOS[d.id]=d.data()});listaUsuarios()},function(){}));
   }else{
-    UNSUB.push(FS.collection('acessos').doc(u.uid).onSnapshot(function(d){ACESSOS={};if(d.exists)ACESSOS[u.uid]=d.data();aplicarAcesso()},function(){aplicarAcesso()}));
+    var KA='abast_acesso_'+u.uid,copiaAcesso=function(){try{var c=JSON.parse(localStorage.getItem(KA)||'null');if(c)ACESSOS[u.uid]=c}catch(e){}};
+    UNSUB.push(FS.collection('acessos').doc(u.uid).onSnapshot(function(d){ACESSOS={};if(d.exists){ACESSOS[u.uid]=d.data();try{localStorage.setItem(KA,JSON.stringify(d.data()))}catch(e){}}else if(d.metadata.fromCache)copiaAcesso();aplicarAcesso()},function(){ACESSOS={};copiaAcesso();aplicarAcesso()}));
   }
 });
 if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
